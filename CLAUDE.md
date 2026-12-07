@@ -36,6 +36,16 @@ npx vitest run -t "テスト名の一部"               # テスト名で絞り�
 - **型付きルート**: `layout.tsx` は `LayoutProps<"/">` というグローバルな型ヘルパーを使っています。これは Next.js が生成する型（`.next/types`）に由来します。
 - **パスエイリアス**: `@/*` は `./src/*` を指します（`tsconfig.json`）。
 
+## アプリ構成（カンバン）
+
+- `src/app/page.tsx`: 見出し（`<h1>`）と `<TaskBoard />` を置くだけの**同期**コンポーネントです。`async` にすると既存の `__tests__/page.test.tsx` が壊れる（Vitest は async の Server Component を描画できない）ため、データ取得は Client Component 側で行います。
+- `src/components/TaskBoard.tsx`（Client）: 一覧の取得、3列表示、追加・編集・削除の状態管理、削除確認ダイアログ。成功した API 結果で state を更新して即時反映し、失敗時は一覧を変えずにエラーを表示します。
+- `src/components/TaskForm.tsx`（Client）: 追加・編集の共通フォーム。タイトルは前後の空白を除いて 1〜100文字（DB の CHECK 制約と同じ）。ステータス・優先度の表示名（`STATUS_LABELS` / `PRIORITY_LABELS`）もここで定義します。
+- `src/lib/tasks.ts`: `fetchTasks / createTask / updateTask / deleteTask`。失敗時は `Error` を投げ、呼び出し側が握ってユーザー向けメッセージにします。
+- `src/types/task.ts`: `Task` / `TaskInput` などの型。`any` は使わず、DB の行型は `src/lib/tasks.ts` 内の `TaskRow` で明示しています。
+- テストはアクセシビリティ上のロールと名前で要素を取得します（`region`「未着手/進行中/完了」、`form`「タスクフォーム」、`alertdialog`「削除の確認」、ボタン名「<タイトル>を編集/削除」）。UI 文言や ARIA 属性を変えるとテストが落ちるので、変更時はテストも合わせて更新してください（既存テストの削除は禁止）。
+- 未実装: 認証、ドラッグ&ドロップでの列移動、並び順の保存（現状は `created_at` 昇順）。
+
 ## Supabase
 
 - **クライアント**: `src/lib/supabase.ts` が `@supabase/supabase-js` の `createClient` で作った `supabase` を export しています。DBアクセスはこのクライアントを `@/lib/supabase` から import して使います。
@@ -45,6 +55,8 @@ npx vitest run -t "テスト名の一部"               # テスト名で絞り�
 - **接続確認**: `src/instrumentation.ts` がサーバー起動時（`nodejs` ランタイムのみ）に `/auth/v1/health` へアクセスして接続を確認します。ログは失敗時のみ出力し、成功時は何も出力しません。
 - **tasks テーブル**: `public.tasks`（id / title(1〜100文字) / description / status(`todo`・`doing`・`done`) / priority(`low`・`medium`・`high`) / due_date / created_at）。DBの列はスネークケース、アプリ側の型（`src/types/task.ts`）はキャメルケースで、変換は `src/lib/tasks.ts` が行います。
 - **RLS（暫定）**: `tasks` は RLS 有効ですが、認証導入までの暫定措置として anon / authenticated に全操作を許可しています。認証を入れる際は `user_id` を追加してポリシーを絞ってください。
+- **テーブル権限（GRANT）が必須**: このプロジェクトでは、新規テーブルに anon / authenticated へのデフォルト権限が付きません。RLS ポリシーを作るだけでは「取得に失敗しました」になるため、テーブルを作るマイグレーションには必ず `grant select, insert, update, delete on public.<table> to anon, authenticated;` を含めてください（`tasks` は `20261207000001_grant_tasks_privileges.sql` で後から付与しました）。
+- **マイグレーションの運用**: スキーマ変更は Supabase MCP の `apply_migration` で適用し、同じ SQL を `supabase/migrations/<日時>_<名前>.sql` にも保存してコミットします。`get_advisors` は権限不足を検出しないため、テーブル作成後は anon ロールで実際に読み書きできるか `execute_sql`（`begin; set local role anon; ...; rollback;`）で確認してください。単体テストは Supabase を偽物に差し替えるので、DB 側の権限・RLS・CHECK 制約の不具合は実機か SQL でしか見つかりません。
 - **テストでの Supabase**: `__tests__/helpers/fakeSupabase.ts` のインメモリ実装を `vi.mock("@/lib/supabase")` で差し込みます（`fakeDb.error` を設定すると失敗を再現できます）。
 - **MCP**: `.mcp.json` に Supabase MCP サーバー（`https://mcp.supabase.com/mcp`）を登録しています。スキーマ確認やマイグレーションはこのMCPで行えます。スキーマ変更の前に `list_tables` で現状を確認してください。
 
@@ -55,6 +67,7 @@ npx vitest run -t "テスト名の一部"               # テスト名で絞り�
 - `@/` エイリアスは、`vite-tsconfig-paths` プラグインではなく `resolve.tsconfigPaths: true` で解決しています。
 - Vitest は `async` の Server Component をテストできません。その場合は E2E テストで確認します。
 - Vitest 5 と jsdom 31 には Node.js 24.15 以上が必要です。
+- 新しい画面・機能は、テストを先に書いて失敗（Red）を確認してから実装します。Supabase を使うコンポーネントのテストは、`vi.mock("@/lib/supabase", ...)` で `__tests__/helpers/fakeSupabase.ts` の `fakeSupabase` を返し、`beforeEach` で `resetFakeDb()` を呼んで状態を初期化します。`.eq` 以外の絞り込みなど新しいクエリメソッドを使う場合は、このフェイクにも対応を追加してください。
 
 ## コーディングルール
 - 変更後は必ず'npm test'でテストが通ることを確認してください。
