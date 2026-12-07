@@ -36,6 +36,23 @@ npx vitest run -t "テスト名の一部"               # テスト名で絞り�
 - **型付きルート**: `layout.tsx` は `LayoutProps<"/">` というグローバルな型ヘルパーを使っています。これは Next.js が生成する型（`.next/types`）に由来します。
 - **パスエイリアス**: `@/*` は `./src/*` を指します（`tsconfig.json`）。
 
+## shadcn/ui
+
+- **導入状況**: `npx shadcn@latest init -d -y` でセットアップ済みです（スタイル `base-nova`、ベースカラー neutral、アイコン `lucide-react`）。設定は `components.json` にあります。コンポーネントは Radix ではなく `@base-ui/react` ベースです。
+- **配置とエイリアス**: UI部品は `src/components/ui/`（`@/components/ui`）、`cn` は `@/lib/utils` から import します。`src/lib/utils.ts` は npm の `cn` パッケージ（shadcn-ui 公式。clsx + tailwind-merge の代替）を再エクスポートしているだけです。
+- **コンポーネントの追加**: `npx shadcn@latest add <name>`（例: `button`、`dialog`）。追加されたファイルはプロジェクトのコードとして扱い、必要に応じて直接編集して構いません。使い方・props は Context7 MCP（`/shadcn-ui/ui`）で最新を確認してください。
+- **テーマ**: 色・角丸の CSS 変数は `src/app/globals.css` の `:root` / `.dark` と `@theme inline` にあります。`tailwind.config` は引き続き使いません（`components.json` の `tailwind.config` は空）。ダークモードは `.dark` クラス方式（`@custom-variant dark`）です。
+- **導入済みの部品**: `button` / `card` / `badge` / `input` / `textarea` / `label` / `select` / `dialog` / `alert-dialog` / `alert` / `skeleton`。`TaskBoard` / `TaskForm` は移行済みです。テストが依存するロールと名前（`form`「タスクフォーム」、`alertdialog`「削除の確認」、ボタン名）は維持してください。ダイアログ・Select は base-ui 製で非同期に開くため、テストでは `findByRole` を使い、Select の選択は `keyDown(Enter)` で行います（`TaskBoard.test.tsx` の `chooseOption` 参照）。
+- **フォント**: `init` が `--font-sans` を自己参照にしていたため、`globals.css` の `@theme inline` で `--font-geist-sans`（`layout.tsx`）に接続し直しました。
+- **デザインルール（UI を変更・追加するとき）**:
+  - UI は素の HTML 要素＋独自の色指定ではなく、`@/components/ui` の shadcn 部品で組む（ボタン→`Button`、入力→`Input`/`Textarea`/`Select`+`Label`、カード→`Card`、モーダル→`Dialog`/`AlertDialog`、エラー→`Alert variant="destructive"`、読み込み→`Skeleton`、ラベル類→`Badge`）。足りない部品は `npx shadcn@latest add` で追加する。
+  - 色はテーマのトークン（`bg-muted` / `text-muted-foreground` / `text-destructive` / `bg-background` など）を使い、`bg-blue-600` のような固定色は意味を持つ色（列のドット、優先度バッジ）に限る。ダークモード（`dark:`）でも読めることを確認する。
+  - レイアウト: 本文は `max-w-6xl`・余白 `gap-4〜8`、カラムは `rounded-xl bg-muted/60`、カードは `Card size="sm"`。ページ背景は `page.tsx` の `from-muted/80 to-background` のグラデーション。モバイルは 1 列、`md` 以上で 3 列。
+  - 列の色（`COLUMN_DOT`: 未着手=slate / 進行中=blue / 完了=emerald）と優先度の色（`PRIORITY_STYLES`: 低=slate / 中=amber / 高=red）は `TaskBoard.tsx` で定義。意味を変えない。
+  - 操作ボタンは lucide-react のアイコン＋文言（`data-icon="inline-start"`）。アイコンのみのボタンには `aria-label` を付ける。追加・編集は `Dialog`、削除は必ず `AlertDialog` で確認する。
+  - アクセシビリティ上のロール・名前（上記テスト依存分）は見た目を変えても維持する。`AlertDialog` の名前は `AlertDialogTitle`「削除の確認」で与える（`aria-label` を直接付けると名前が解決されずテストが落ちる）。
+  - UI 変更後は Playwright MCP で、デスクトップ・モバイル・ダークモードの見た目と追加／編集／削除の動作を確認する。
+
 ## アプリ構成（カンバン）
 
 - `src/app/page.tsx`: 見出し（`<h1>`）と `<TaskBoard />` を置くだけの**同期**コンポーネントです。`async` にすると既存の `__tests__/page.test.tsx` が壊れる（Vitest は async の Server Component を描画できない）ため、データ取得は Client Component 側で行います。
@@ -93,4 +110,4 @@ npx vitest run -t "テスト名の一部"               # テスト名で絞り�
 - any型を使用しないでください。
 
 ## MCP活用ルール
-- Next.js・Supabase・Vitestなどの最新仕様はContext7 MCPを使って公式ドキュメントを確認してください。
+- Next.js・Supabase・Vitest・shadcn/uiなどの最新仕様はContext7 MCPを使って公式ドキュメントを確認してください。

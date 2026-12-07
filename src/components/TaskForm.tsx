@@ -2,6 +2,18 @@
 
 import { useState } from "react";
 import type { FormEvent } from "react";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import type { Task, TaskInput, TaskPriority, TaskStatus } from "@/types/task";
 
 export const STATUS_LABELS: Record<TaskStatus, string> = {
@@ -68,85 +80,87 @@ export default function TaskForm({ task, onSubmit, onCancel }: TaskFormProps) {
       aria-label="タスクフォーム"
       onSubmit={handleSubmit}
       noValidate
-      className="flex flex-col gap-3 rounded-lg border border-zinc-300 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900"
+      className="flex flex-col gap-4"
     >
-      <label className="flex flex-col gap-1 text-sm">
-        タイトル
-        <input
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="task-title">タイトル</Label>
+        <Input
+          id="task-title"
           type="text"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          className="rounded border border-zinc-300 px-2 py-1 dark:border-zinc-700 dark:bg-zinc-800"
         />
-      </label>
-      <label className="flex flex-col gap-1 text-sm">
-        説明
-        <textarea
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="task-description">説明</Label>
+        <Textarea
+          id="task-description"
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           rows={3}
-          className="rounded border border-zinc-300 px-2 py-1 dark:border-zinc-700 dark:bg-zinc-800"
         />
-      </label>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <label className="flex flex-col gap-1 text-sm">
-          ステータス
-          <select
+      </div>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="task-status">ステータス</Label>
+          <Select
             value={status}
-            onChange={(e) => setStatus(e.target.value as TaskStatus)}
-            className="rounded border border-zinc-300 px-2 py-1 dark:border-zinc-700 dark:bg-zinc-800"
+            onValueChange={(value) => setStatus(value as TaskStatus)}
+            items={STATUS_LABELS}
           >
-            {Object.entries(STATUS_LABELS).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          優先度
-          <select
+            <SelectTrigger id="task-status" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {Object.entries(STATUS_LABELS).map(([value, label]) => (
+                <SelectItem key={value} value={value}>
+                  {label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="task-priority">優先度</Label>
+          <Select
             value={priority}
-            onChange={(e) => setPriority(e.target.value as TaskPriority)}
-            className="rounded border border-zinc-300 px-2 py-1 dark:border-zinc-700 dark:bg-zinc-800"
+            onValueChange={(value) => setPriority(value as TaskPriority)}
+            items={PRIORITY_LABELS}
           >
-            {Object.entries(PRIORITY_LABELS).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          期限
-          <input
+            <SelectTrigger id="task-priority" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {Object.entries(PRIORITY_LABELS).map(([value, label]) => (
+                <SelectItem key={value} value={value}>
+                  {label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="task-due-date">期限</Label>
+          <Input
+            id="task-due-date"
             type="date"
             value={dueDate}
             onChange={(e) => setDueDate(e.target.value)}
-            className="rounded border border-zinc-300 px-2 py-1 dark:border-zinc-700 dark:bg-zinc-800"
           />
-        </label>
+        </div>
       </div>
       {error && (
-        <p role="alert" className="text-sm text-red-600">
+        <Alert variant="destructive" className="text-sm">
           {error}
-        </p>
+        </Alert>
       )}
       <div className="flex justify-end gap-2">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="rounded border border-zinc-300 px-3 py-1 text-sm dark:border-zinc-700"
-        >
+        <Button type="button" variant="outline" onClick={onCancel}>
           キャンセル
-        </button>
-        <button
-          type="submit"
-          disabled={saving}
-          className="rounded bg-blue-600 px-3 py-1 text-sm text-white disabled:opacity-50"
-        >
+        </Button>
+        <Button type="submit" disabled={saving}>
           保存
-        </button>
+        </Button>
       </div>
     </form>
   );

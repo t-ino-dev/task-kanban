@@ -1,11 +1,53 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { CalendarDays, CircleAlert, Pencil, Plus, Trash2 } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+} from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 import TaskForm, { PRIORITY_LABELS, STATUS_LABELS } from "@/components/TaskForm";
 import { createTask, deleteTask, fetchTasks, updateTask } from "@/lib/tasks";
-import type { Task, TaskInput, TaskStatus } from "@/types/task";
+import type { Task, TaskInput, TaskPriority, TaskStatus } from "@/types/task";
 
 const COLUMNS: TaskStatus[] = ["todo", "doing", "done"];
+
+const COLUMN_DOT: Record<TaskStatus, string> = {
+  todo: "bg-slate-400",
+  doing: "bg-blue-500",
+  done: "bg-emerald-500",
+};
+
+const PRIORITY_STYLES: Record<TaskPriority, string> = {
+  low: "border-slate-300 text-slate-600 dark:text-slate-300",
+  medium: "border-amber-400 text-amber-700 dark:text-amber-300",
+  high: "border-red-400 text-red-700 dark:text-red-300",
+};
 
 type EditingState = { mode: "new" } | { mode: "edit"; task: Task } | null;
 
@@ -62,120 +104,167 @@ export default function TaskBoard() {
   }
 
   if (loading) {
-    return <p>読み込み中…</p>;
+    return (
+      <div className="flex flex-col gap-4">
+        <p className="text-sm text-muted-foreground">読み込み中…</p>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          {COLUMNS.map((status) => (
+            <Skeleton key={status} className="h-64 rounded-xl" />
+          ))}
+        </div>
+      </div>
+    );
   }
 
   return (
-    <div className="flex w-full flex-col gap-4">
+    <div className="flex w-full flex-col gap-6">
       {loadError && (
-        <p role="alert" className="text-red-600">
+        <Alert variant="destructive">
+          <CircleAlert />
           {loadError}
-        </p>
+        </Alert>
       )}
       {actionError && (
-        <p role="alert" className="text-red-600">
+        <Alert variant="destructive">
+          <CircleAlert />
           {actionError}
-        </p>
+        </Alert>
       )}
 
-      <div>
-        <button
-          type="button"
-          onClick={() => setEditing({ mode: "new" })}
-          className="rounded bg-blue-600 px-4 py-2 text-sm text-white"
-        >
+      <div className="flex items-center justify-between gap-4">
+        <p className="text-sm text-muted-foreground">{`全 ${tasks.length} 件のタスク`}</p>
+        <Button type="button" onClick={() => setEditing({ mode: "new" })}>
+          <Plus data-icon="inline-start" />
           タスクを追加
-        </button>
+        </Button>
       </div>
 
-      {editing && (
-        <TaskForm
-          key={editing.mode === "edit" ? editing.task.id : "new"}
-          task={editing.mode === "edit" ? editing.task : undefined}
-          onSubmit={handleSubmit}
-          onCancel={() => setEditing(null)}
-        />
-      )}
+      <Dialog
+        open={editing !== null}
+        onOpenChange={(open) => {
+          if (!open) setEditing(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>
+              {editing?.mode === "edit" ? "タスクを編集" : "タスクを追加"}
+            </DialogTitle>
+            <DialogDescription>
+              タイトルは必須です（100文字以内）。
+            </DialogDescription>
+          </DialogHeader>
+          {editing && (
+            <TaskForm
+              key={editing.mode === "edit" ? editing.task.id : "new"}
+              task={editing.mode === "edit" ? editing.task : undefined}
+              onSubmit={handleSubmit}
+              onCancel={() => setEditing(null)}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        {COLUMNS.map((status) => (
-          <section
-            key={status}
-            aria-labelledby={`column-${status}`}
-            className="flex flex-col gap-3 rounded-lg bg-zinc-100 p-3 dark:bg-zinc-900"
-          >
-            <h2 id={`column-${status}`} className="font-semibold">
-              {STATUS_LABELS[status]}
-            </h2>
-            {tasks
-              .filter((task) => task.status === status)
-              .map((task) => (
-                <article
-                  key={task.id}
-                  className="flex flex-col gap-1 rounded border border-zinc-200 bg-white p-3 dark:border-zinc-700 dark:bg-zinc-800"
-                >
-                  <h3 className="font-medium">{task.title}</h3>
-                  {task.description && (
-                    <p className="text-sm text-zinc-600 dark:text-zinc-400">
-                      {task.description}
-                    </p>
-                  )}
-                  <p className="text-xs">{`優先度: ${PRIORITY_LABELS[task.priority]}`}</p>
-                  {task.dueDate && (
-                    <p className="text-xs">{`期限: ${task.dueDate}`}</p>
-                  )}
-                  <div className="mt-1 flex gap-2">
-                    <button
+        {COLUMNS.map((status) => {
+          const columnTasks = tasks.filter((task) => task.status === status);
+          return (
+            <section
+              key={status}
+              aria-labelledby={`column-${status}`}
+              className="flex flex-col gap-3 rounded-xl bg-muted/60 p-3 ring-1 ring-foreground/5"
+            >
+              <div className="flex items-center gap-2 px-1">
+                <span
+                  aria-hidden="true"
+                  className={cn("size-2.5 rounded-full", COLUMN_DOT[status])}
+                />
+                <h2 id={`column-${status}`} className="text-sm font-semibold">
+                  {STATUS_LABELS[status]}
+                </h2>
+                <Badge variant="secondary" className="ml-auto">
+                  {columnTasks.length}
+                </Badge>
+              </div>
+              {columnTasks.length === 0 && (
+                <p className="rounded-lg border border-dashed py-8 text-center text-xs text-muted-foreground">
+                  タスクはありません
+                </p>
+              )}
+              {columnTasks.map((task) => (
+                <Card key={task.id} role="article" size="sm">
+                  <CardHeader>
+                    <h3 className="text-sm leading-snug font-medium">
+                      {task.title}
+                    </h3>
+                    {task.description && (
+                      <CardDescription>{task.description}</CardDescription>
+                    )}
+                  </CardHeader>
+                  <CardContent className="flex flex-wrap items-center gap-2">
+                    <Badge variant="outline" className={PRIORITY_STYLES[task.priority]}>
+                      {`優先度: ${PRIORITY_LABELS[task.priority]}`}
+                    </Badge>
+                    {task.dueDate && (
+                      <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                        <CalendarDays className="size-3.5" aria-hidden="true" />
+                        {`期限: ${task.dueDate}`}
+                      </span>
+                    )}
+                  </CardContent>
+                  <CardFooter className="justify-end gap-1">
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="sm"
                       aria-label={`${task.title}を編集`}
                       onClick={() => setEditing({ mode: "edit", task })}
-                      className="rounded border border-zinc-300 px-2 py-0.5 text-xs dark:border-zinc-600"
                     >
+                      <Pencil data-icon="inline-start" />
                       編集
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="sm"
                       aria-label={`${task.title}を削除`}
+                      className="text-destructive hover:text-destructive"
                       onClick={() => setDeleteTarget(task)}
-                      className="rounded border border-red-300 px-2 py-0.5 text-xs text-red-600"
                     >
+                      <Trash2 data-icon="inline-start" />
                       削除
-                    </button>
-                  </div>
-                </article>
+                    </Button>
+                  </CardFooter>
+                </Card>
               ))}
-          </section>
-        ))}
+            </section>
+          );
+        })}
       </div>
 
-      {deleteTarget && (
-        <div className="fixed inset-0 flex items-center justify-center bg-black/40">
-          <div
-            role="alertdialog"
-            aria-modal="true"
-            aria-label="削除の確認"
-            className="flex flex-col gap-4 rounded-lg bg-white p-6 dark:bg-zinc-900"
-          >
-            <p>{`「${deleteTarget.title}」を削除しますか？`}</p>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setDeleteTarget(null)}
-                className="rounded border border-zinc-300 px-3 py-1 text-sm dark:border-zinc-700"
-              >
-                キャンセル
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmDelete}
-                className="rounded bg-red-600 px-3 py-1 text-sm text-white"
-              >
+      <AlertDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
+      >
+        {deleteTarget && (
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>削除の確認</AlertDialogTitle>
+              <AlertDialogDescription>
+                {`「${deleteTarget.title}」を削除しますか？`}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>キャンセル</AlertDialogCancel>
+              <AlertDialogAction variant="destructive" onClick={handleConfirmDelete}>
                 削除する
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        )}
+      </AlertDialog>
     </div>
   );
 }

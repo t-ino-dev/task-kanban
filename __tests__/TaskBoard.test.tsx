@@ -32,15 +32,29 @@ function column(name: string) {
   return screen.getByRole("region", { name });
 }
 
-function openAddForm() {
+function findColumn(name: string) {
+  return screen.findByRole("region", { name });
+}
+
+async function openAddForm() {
   fireEvent.click(screen.getByRole("button", { name: "タスクを追加" }));
-  return screen.getByRole("form", { name: "タスクフォーム" });
+  return await screen.findByRole("form", { name: "タスクフォーム" });
 }
 
 function fillTitle(form: HTMLElement, value: string) {
   fireEvent.change(within(form).getByLabelText("タイトル"), {
     target: { value },
   });
+}
+
+// base-ui の Select は jsdom ではクリックで選択できないため、キーボード操作（Enter）で選ぶ
+async function chooseOption(form: HTMLElement, label: string, option: string) {
+  const trigger = within(form).getByLabelText(label);
+  fireEvent.click(trigger);
+  const item = await screen.findByRole("option", { name: option });
+  fireEvent.keyDown(item, { key: "Enter" });
+  fireEvent.keyUp(item, { key: "Enter" });
+  await waitFor(() => expect(trigger.textContent).toContain(option));
 }
 
 describe("一覧表示", () => {
@@ -100,11 +114,11 @@ describe("追加", () => {
   test("フォームを入力して保存すると、再読み込みなしで一覧に表示される", async () => {
     await renderBoard();
 
-    const form = openAddForm();
+    const form = await openAddForm();
     fillTitle(form, "牛乳を買う");
     fireEvent.click(within(form).getByRole("button", { name: "保存" }));
 
-    expect(await within(column("未着手")).findByText("牛乳を買う")).toBeDefined();
+    expect(await within(await findColumn("未着手")).findByText("牛乳を買う")).toBeDefined();
     expect(screen.queryByRole("form", { name: "タスクフォーム" })).toBeNull();
     expect(fakeDb.rows).toHaveLength(1);
   });
@@ -112,23 +126,19 @@ describe("追加", () => {
   test("ステータス・優先度・期限・説明を指定して追加できる", async () => {
     await renderBoard();
 
-    const form = openAddForm();
+    const form = await openAddForm();
     fillTitle(form, "資料作成");
     fireEvent.change(within(form).getByLabelText("説明"), {
       target: { value: "来週の会議用" },
     });
-    fireEvent.change(within(form).getByLabelText("ステータス"), {
-      target: { value: "doing" },
-    });
-    fireEvent.change(within(form).getByLabelText("優先度"), {
-      target: { value: "high" },
-    });
+    await chooseOption(form, "ステータス", "進行中");
+    await chooseOption(form, "優先度", "高");
     fireEvent.change(within(form).getByLabelText("期限"), {
       target: { value: "2026-12-24" },
     });
     fireEvent.click(within(form).getByRole("button", { name: "保存" }));
 
-    const doing = column("進行中");
+    const doing = await findColumn("進行中");
     expect(await within(doing).findByText("資料作成")).toBeDefined();
     expect(within(doing).getByText("来週の会議用")).toBeDefined();
     expect(within(doing).getByText("優先度: 高")).toBeDefined();
@@ -138,7 +148,7 @@ describe("追加", () => {
   test("タイトルが空のときはエラーを表示し、保存しない", async () => {
     await renderBoard();
 
-    const form = openAddForm();
+    const form = await openAddForm();
     fireEvent.click(within(form).getByRole("button", { name: "保存" }));
 
     expect((await within(form).findByRole("alert")).textContent).toBe(
@@ -150,7 +160,7 @@ describe("追加", () => {
   test("タイトルが空白だけのときは未入力として扱う", async () => {
     await renderBoard();
 
-    const form = openAddForm();
+    const form = await openAddForm();
     fillTitle(form, "   ");
     fireEvent.click(within(form).getByRole("button", { name: "保存" }));
 
@@ -163,7 +173,7 @@ describe("追加", () => {
   test("タイトルがちょうど100文字なら保存できる（境界値）", async () => {
     await renderBoard();
 
-    const form = openAddForm();
+    const form = await openAddForm();
     fillTitle(form, "あ".repeat(100));
     fireEvent.click(within(form).getByRole("button", { name: "保存" }));
 
@@ -174,7 +184,7 @@ describe("追加", () => {
   test("タイトルが101文字のときはエラーを表示し、保存しない（境界値）", async () => {
     await renderBoard();
 
-    const form = openAddForm();
+    const form = await openAddForm();
     fillTitle(form, "あ".repeat(101));
     fireEvent.click(within(form).getByRole("button", { name: "保存" }));
 
@@ -186,7 +196,7 @@ describe("追加", () => {
 
   test("保存に失敗したときエラーを表示し、フォームを閉じず一覧も変わらない", async () => {
     await renderBoard();
-    const form = openAddForm();
+    const form = await openAddForm();
     fillTitle(form, "失敗するタスク");
     fakeDb.error = { message: "insert failed" };
 
@@ -202,7 +212,7 @@ describe("追加", () => {
   test("フォームでキャンセルすると一覧に戻り、何も追加されない（逆方向の遷移）", async () => {
     await renderBoard();
 
-    const form = openAddForm();
+    const form = await openAddForm();
     fillTitle(form, "やめた");
     fireEvent.click(within(form).getByRole("button", { name: "キャンセル" }));
 
@@ -214,10 +224,10 @@ describe("追加", () => {
   test("キャンセル後に再度開くとフォームは空に戻っている", async () => {
     await renderBoard();
 
-    let form = openAddForm();
+    let form = await openAddForm();
     fillTitle(form, "途中まで入力");
     fireEvent.click(within(form).getByRole("button", { name: "キャンセル" }));
-    form = openAddForm();
+    form = await openAddForm();
 
     expect(
       (within(form).getByLabelText("タイトル") as HTMLInputElement).value,
@@ -240,7 +250,7 @@ describe("編集", () => {
     await renderBoard();
 
     fireEvent.click(screen.getByRole("button", { name: "元のタイトルを編集" }));
-    const form = screen.getByRole("form", { name: "タスクフォーム" });
+    const form = await screen.findByRole("form", { name: "タスクフォーム" });
 
     expect(
       (within(form).getByLabelText("タイトル") as HTMLInputElement).value,
@@ -249,11 +259,11 @@ describe("編集", () => {
       (within(form).getByLabelText("説明") as HTMLTextAreaElement).value,
     ).toBe("元の説明");
     expect(
-      (within(form).getByLabelText("ステータス") as HTMLSelectElement).value,
-    ).toBe("doing");
+      within(form).getByLabelText("ステータス").textContent,
+    ).toContain("進行中");
     expect(
-      (within(form).getByLabelText("優先度") as HTMLSelectElement).value,
-    ).toBe("low");
+      within(form).getByLabelText("優先度").textContent,
+    ).toContain("低");
     expect(
       (within(form).getByLabelText("期限") as HTMLInputElement).value,
     ).toBe("2026-12-20");
@@ -264,7 +274,7 @@ describe("編集", () => {
     await renderBoard();
 
     fireEvent.click(screen.getByRole("button", { name: "旧タイトルを編集" }));
-    const form = screen.getByRole("form", { name: "タスクフォーム" });
+    const form = await screen.findByRole("form", { name: "タスクフォーム" });
     fillTitle(form, "新タイトル");
     fireEvent.click(within(form).getByRole("button", { name: "保存" }));
 
@@ -280,13 +290,11 @@ describe("編集", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "移動するタスクを編集" }),
     );
-    const form = screen.getByRole("form", { name: "タスクフォーム" });
-    fireEvent.change(within(form).getByLabelText("ステータス"), {
-      target: { value: "done" },
-    });
+    const form = await screen.findByRole("form", { name: "タスクフォーム" });
+    await chooseOption(form, "ステータス", "完了");
     fireEvent.click(within(form).getByRole("button", { name: "保存" }));
 
-    expect(await within(column("完了")).findByText("移動するタスク")).toBeDefined();
+    expect(await within(await findColumn("完了")).findByText("移動するタスク")).toBeDefined();
     expect(within(column("未着手")).queryByText("移動するタスク")).toBeNull();
   });
 
@@ -295,7 +303,7 @@ describe("編集", () => {
     await renderBoard();
 
     fireEvent.click(screen.getByRole("button", { name: "残るタイトルを編集" }));
-    const form = screen.getByRole("form", { name: "タスクフォーム" });
+    const form = await screen.findByRole("form", { name: "タスクフォーム" });
     fillTitle(form, "");
     fireEvent.click(within(form).getByRole("button", { name: "保存" }));
 
@@ -310,7 +318,7 @@ describe("編集", () => {
     await renderBoard();
 
     fireEvent.click(screen.getByRole("button", { name: "そのままを編集" }));
-    const form = screen.getByRole("form", { name: "タスクフォーム" });
+    const form = await screen.findByRole("form", { name: "タスクフォーム" });
     fillTitle(form, "変更しかけ");
     fireEvent.click(within(form).getByRole("button", { name: "キャンセル" }));
 
@@ -324,7 +332,7 @@ describe("編集", () => {
     await renderBoard();
 
     fireEvent.click(screen.getByRole("button", { name: "元のままを編集" }));
-    const form = screen.getByRole("form", { name: "タスクフォーム" });
+    const form = await screen.findByRole("form", { name: "タスクフォーム" });
     fillTitle(form, "変わらない");
     fakeDb.error = { message: "update failed" };
     fireEvent.click(within(form).getByRole("button", { name: "保存" }));
@@ -343,7 +351,7 @@ describe("削除", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "消すタスクを削除" }));
 
-    const dialog = screen.getByRole("alertdialog", { name: "削除の確認" });
+    const dialog = await screen.findByRole("alertdialog", { name: "削除の確認" });
     expect(within(dialog).getByText("「消すタスク」を削除しますか？")).toBeDefined();
     expect(screen.getByText("消すタスク", { selector: "h3" })).toBeDefined();
     expect(fakeDb.rows).toHaveLength(1);
@@ -357,7 +365,7 @@ describe("削除", () => {
     await renderBoard();
 
     fireEvent.click(screen.getByRole("button", { name: "消すタスクを削除" }));
-    const dialog = screen.getByRole("alertdialog", { name: "削除の確認" });
+    const dialog = await screen.findByRole("alertdialog", { name: "削除の確認" });
     fireEvent.click(within(dialog).getByRole("button", { name: "削除する" }));
 
     await waitFor(() => expect(screen.queryByText("消すタスク")).toBeNull());
@@ -371,7 +379,7 @@ describe("削除", () => {
     await renderBoard();
 
     fireEvent.click(screen.getByRole("button", { name: "残るタスクを削除" }));
-    const dialog = screen.getByRole("alertdialog", { name: "削除の確認" });
+    const dialog = await screen.findByRole("alertdialog", { name: "削除の確認" });
     fireEvent.click(within(dialog).getByRole("button", { name: "キャンセル" }));
 
     expect(screen.queryByRole("alertdialog")).toBeNull();
@@ -384,7 +392,7 @@ describe("削除", () => {
     await renderBoard();
 
     fireEvent.click(screen.getByRole("button", { name: "消えないタスクを削除" }));
-    const dialog = screen.getByRole("alertdialog", { name: "削除の確認" });
+    const dialog = await screen.findByRole("alertdialog", { name: "削除の確認" });
     fakeDb.error = { message: "delete failed" };
     fireEvent.click(within(dialog).getByRole("button", { name: "削除する" }));
 
