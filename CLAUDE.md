@@ -36,6 +36,15 @@ npx vitest run -t "テスト名の一部"               # テスト名で絞り�
 - **型付きルート**: `layout.tsx` は `LayoutProps<"/">` というグローバルな型ヘルパーを使っています。これは Next.js が生成する型（`.next/types`）に由来します。
 - **パスエイリアス**: `@/*` は `./src/*` を指します（`tsconfig.json`）。
 
+## Supabase
+
+- **クライアント**: `src/lib/supabase.ts` が `@supabase/supabase-js` の `createClient` で作った `supabase` を export しています。DBアクセスはこのクライアントを `@/lib/supabase` から import して使います。
+- **環境変数**: `NEXT_PUBLIC_SUPABASE_URL` と `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` を `.env.local` に設定します。雛形は `.env.example` です。`.env*` は git 管理外ですが、`.env.example` だけは管理対象です（`.gitignore` で除外解除）。
+- **未設定時の挙動**: どちらかが未設定だと `src/lib/supabase.ts` は import 時に例外を投げます。テストでこのモジュールを読み込む場合は、環境変数の設定か `@/lib/supabase` のモックが必要です（外部依存のためモック化の対象）。
+- **キーの扱い**: `NEXT_PUBLIC_` 付きの値はブラウザに公開されます。使えるのは publishable key のみで、secret key / service_role key は絶対に `NEXT_PUBLIC_` で定義しないでください。公開されても安全なよう、テーブルには RLS（行レベルセキュリティ）を設定します。
+- **接続確認**: `src/instrumentation.ts` がサーバー起動時（`nodejs` ランタイムのみ）に `/auth/v1/health` へアクセスして接続を確認します。ログは失敗時のみ出力し、成功時は何も出力しません。
+- **MCP**: `.mcp.json` に Supabase MCP サーバー（`https://mcp.supabase.com/mcp`）を登録しています。スキーマ確認やマイグレーションはこのMCPで行えます。スキーマ変更の前に `list_tables` で現状を確認してください。
+
 ## テスト
 
 - テストランナーは Vitest（jsdom環境）で、設定は `vitest.config.mts` にあります。
