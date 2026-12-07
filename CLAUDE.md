@@ -43,6 +43,9 @@ npx vitest run -t "テスト名の一部"               # テスト名で絞り�
 - **未設定時の挙動**: どちらかが未設定だと `src/lib/supabase.ts` は import 時に例外を投げます。テストでこのモジュールを読み込む場合は、環境変数の設定か `@/lib/supabase` のモックが必要です（外部依存のためモック化の対象）。
 - **キーの扱い**: `NEXT_PUBLIC_` 付きの値はブラウザに公開されます。使えるのは publishable key のみで、secret key / service_role key は絶対に `NEXT_PUBLIC_` で定義しないでください。公開されても安全なよう、テーブルには RLS（行レベルセキュリティ）を設定します。
 - **接続確認**: `src/instrumentation.ts` がサーバー起動時（`nodejs` ランタイムのみ）に `/auth/v1/health` へアクセスして接続を確認します。ログは失敗時のみ出力し、成功時は何も出力しません。
+- **tasks テーブル**: `public.tasks`（id / title(1〜100文字) / description / status(`todo`・`doing`・`done`) / priority(`low`・`medium`・`high`) / due_date / created_at）。DBの列はスネークケース、アプリ側の型（`src/types/task.ts`）はキャメルケースで、変換は `src/lib/tasks.ts` が行います。
+- **RLS（暫定）**: `tasks` は RLS 有効ですが、認証導入までの暫定措置として anon / authenticated に全操作を許可しています。認証を入れる際は `user_id` を追加してポリシーを絞ってください。
+- **テストでの Supabase**: `__tests__/helpers/fakeSupabase.ts` のインメモリ実装を `vi.mock("@/lib/supabase")` で差し込みます（`fakeDb.error` を設定すると失敗を再現できます）。
 - **MCP**: `.mcp.json` に Supabase MCP サーバー（`https://mcp.supabase.com/mcp`）を登録しています。スキーマ確認やマイグレーションはこのMCPで行えます。スキーマ変更の前に `list_tables` で現状を確認してください。
 
 ## テスト
